@@ -1,5 +1,7 @@
 using Library.Shared.Data;
 using Library.Shared.DTOs;
+using Library.Shared.Entities;
+using Library.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -92,6 +94,61 @@ app.MapGet("/books/{id:guid}/availability", async (Guid id, LibraryDbContext db,
     );
 
     return Results.Ok(response);
+});
+
+// Chức năng 3: Gửi yêu cầu đặt mượn sách (lưu trạng thái Pending chờ xử lý bất đồng bộ)
+app.MapPost("/reservations", async (CreateReservationRequest request, LibraryDbContext db, ILogger<Program> logger) =>
+{
+    var correlationId = Guid.NewGuid();
+    logger.LogInformation("[CorrelationId: {CorrelationId}] Received reservation request from UserId: {UserId} for BookId: {BookId}",
+        correlationId, request.UserId, request.BookId);
+
+    var userExists = await db.Users.AnyAsync(u => u.Id == request.UserId);
+    if (!userExists)
+        return Results.BadRequest(new { message = "Nguoi dung khong ton tai" });
+
+    var book = await db.Books.FirstOrDefaultAsync(b => b.Id == request.BookId);
+    if (book is null)
+        return Results.NotFound(new { message = "Khong tim thay sach" });
+
+    var hasActiveReservation = await db.Reservations.AnyAsync(r =>
+        r.UserId == request.UserId &&
+        r.BookId == request.BookId &&
+        (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Reserved || r.Status == ReservationStatus.Borrowed));
+
+    if (hasActiveReservation)
+        return Results.Conflict(new { message = "Ban da co yeu cau dat hoac dang muon cuon sach nay" });
+
+    var reservation = new Reservation
+    {
+        Id = Guid.NewGuid(),
+        UserId = request.UserId,
+        BookId = request.BookId,
+        Status = ReservationStatus.Pending,
+        Note = "Yeu cau da duoc tiep nhan, dang cho xu ly",
+        CorrelationId = correlationId,
+        CreatedAt = DateTime.UtcNow
+    };
+
+    db.Reservations.Add(reservation);
+    await db.SaveChangesAsync();
+
+    logger.LogInformation("[CorrelationId: {CorrelationId}] Saved Reservation {ReservationId} with status Pending",
+        correlationId, reservation.Id);
+
+    var response = new ReservationResponse(
+        reservation.Id,
+        reservation.UserId,
+        reservation.BookId,
+        book.Title,
+        reservation.Status.ToString(),
+        reservation.Note,
+        reservation.CorrelationId,
+        reservation.CreatedAt,
+        reservation.UpdatedAt
+    );
+
+    return Results.Accepted($"/reservations/{reservation.Id}", response);
 });
 
 app.Run();

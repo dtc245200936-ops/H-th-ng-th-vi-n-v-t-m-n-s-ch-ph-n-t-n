@@ -8,6 +8,8 @@ public class Reservation
     public Guid UserId { get; set; }
     public Guid BookId { get; set; }
     public ReservationStatus Status { get; set; } = ReservationStatus.Pending;
+    public string? Note { get; set; }
+    public Guid CorrelationId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 
