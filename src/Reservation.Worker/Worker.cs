@@ -26,43 +26,104 @@ public class Worker(
 
         var queueName = configuration["RabbitMQ:QueueName"] ?? "reservation-created";
 
-        await using var connection = await factory.CreateConnectionAsync(stoppingToken);
-        await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+        IConnection? connection = null;
+        IChannel? channel = null;
 
-        await channel.QueueDeclareAsync(
-            queue: queueName,
-            durable: true,
-            exclusive: false,
-            autoDelete: false,
-            arguments: null,
-            cancellationToken: stoppingToken);
-
-        await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 1, global: false, cancellationToken: stoppingToken);
-
-        var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += async (_, ea) =>
+        while (!stoppingToken.IsCancellationRequested)
         {
-            var body = ea.Body.ToArray();
-            var json = Encoding.UTF8.GetString(body);
-            var message = JsonSerializer.Deserialize<ReservationCreatedEvent>(json);
-
-            if (message is not null)
+            try
             {
-                await ProcessReservationAsync(message, stoppingToken);
+                connection = await factory.CreateConnectionAsync(stoppingToken);
+                channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+                break;
             }
+            catch (RabbitMQ.Client.Exceptions.BrokerUnreachableException ex)
+            {
+                logger.LogWarning(ex,
+                    "Khong the ket noi RabbitMQ. Thu lai sau 5 giay...");
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
 
-            await channel.BasicAckAsync(deliveryTag: ea.DeliveryTag, multiple: false, cancellationToken: stoppingToken);
-        };
+        if (connection is null || channel is null)
+            return;
 
-        await channel.BasicConsumeAsync(
-            queue: queueName,
-            autoAck: false,
-            consumer: consumer,
-            cancellationToken: stoppingToken);
+        await using (connection)
+        await using (channel)
+        {
+            await channel.QueueDeclareAsync(
+                queue: queueName,
+                durable: true,
+                exclusive: false,
+                autoDelete: false,
+                arguments: null,
+                cancellationToken: stoppingToken);
 
-        logger.LogInformation("Reservation.Worker dang lang nghe tren queue '{QueueName}'...", queueName);
+            await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 1, global: false, cancellationToken: stoppingToken);
 
-        await Task.Delay(Timeout.Infinite, stoppingToken);
+            var consumer = new AsyncEventingBasicConsumer(channel);
+            consumer.ReceivedAsync += async (_, ea) =>
+            {
+                try
+                {
+                    var body = ea.Body.ToArray();
+                    var json = Encoding.UTF8.GetString(body);
+                    var message = JsonSerializer.Deserialize<ReservationCreatedEvent>(json);
+
+                    if (message is null)
+                    {
+                        logger.LogWarning(
+                            "Nhan message khong hop le tu queue '{QueueName}'. DeliveryTag: {DeliveryTag}",
+                            queueName,
+                            ea.DeliveryTag);
+                        await channel.BasicNackAsync(
+                            deliveryTag: ea.DeliveryTag,
+                            multiple: false,
+                            requeue: false,
+                            cancellationToken: stoppingToken);
+                        return;
+                    }
+
+                    await ProcessReservationAsync(message, stoppingToken);
+                    await channel.BasicAckAsync(
+                        deliveryTag: ea.DeliveryTag,
+                        multiple: false,
+                        cancellationToken: stoppingToken);
+                }
+                catch (JsonException ex)
+                {
+                    logger.LogError(ex,
+                        "Khong the doc message JSON. DeliveryTag: {DeliveryTag}",
+                        ea.DeliveryTag);
+                    await channel.BasicNackAsync(
+                        deliveryTag: ea.DeliveryTag,
+                        multiple: false,
+                        requeue: false,
+                        cancellationToken: stoppingToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex,
+                        "Xu ly message that bai. Requeue DeliveryTag: {DeliveryTag}",
+                        ea.DeliveryTag);
+                    await channel.BasicNackAsync(
+                        deliveryTag: ea.DeliveryTag,
+                        multiple: false,
+                        requeue: true,
+                        cancellationToken: stoppingToken);
+                }
+            };
+
+            await channel.BasicConsumeAsync(
+                queue: queueName,
+                autoAck: false,
+                consumer: consumer,
+                cancellationToken: stoppingToken);
+
+            logger.LogInformation("Reservation.Worker dang lang nghe tren queue '{QueueName}'...", queueName);
+
+            await Task.Delay(Timeout.Infinite, stoppingToken);
+        }
     }
 
     private async Task ProcessReservationAsync(ReservationCreatedEvent message, CancellationToken stoppingToken)

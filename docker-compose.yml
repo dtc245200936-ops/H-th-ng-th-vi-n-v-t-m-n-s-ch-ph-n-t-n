@@ -1,7 +1,6 @@
 services:
   postgres-db:
     image: postgres:16-alpine
-    container_name: library-postgres
     environment:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: Password123!
@@ -12,10 +11,14 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - library-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d LibraryDb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
-    container_name: library-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
@@ -24,6 +27,54 @@ services:
       - "15672:15672"
     networks:
       - library-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  library-api:
+    build:
+      context: .
+      dockerfile: src/Library.API/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres-db;Port=5432;Database=LibraryDb;Username=admin;Password=Password123!
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: 5672
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+      RabbitMQ__QueueName: reservation-created
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - library-network
+    restart: on-failure
+
+  reservation-worker:
+    build:
+      context: .
+      dockerfile: src/Reservation.Worker/Dockerfile
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres-db;Port=5432;Database=LibraryDb;Username=admin;Password=Password123!
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__Port: 5672
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+      RabbitMQ__QueueName: reservation-created
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - library-network
+    restart: on-failure
 
 volumes:
   postgres_data:

@@ -16,3 +16,7 @@ public record ReservationResponse(
     DateTime CreatedAt,
     DateTime? UpdatedAt
 );
+
+public record UpdateReservationStatusRequest(
+    string Status
+);
