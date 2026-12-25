@@ -12,8 +12,33 @@ Client -> Library.API -> RabbitMQ -> Reservation.Worker -> PostgreSQL
 
 Yêu cầu: Docker Desktop hoặc Docker Engine.
 
+1. Mở Docker Desktop và đợi trạng thái `Engine running`.
+2. Mở terminal tại thư mục chứa file `docker-compose.yml`.
+3. Chạy lệnh sau để build và khởi động toàn bộ hệ thống ở chế độ nền:
+
 ```bash
-docker compose up --build
+docker compose up --build -d
+```
+
+4. Kiểm tra các container đang chạy:
+
+```bash
+docker compose ps
+```
+
+Các container cần có trạng thái `Up` hoặc `running`:
+
+- `library-api`
+- `reservation-worker`
+- `postgres-db`
+- `rabbitmq`
+
+5. Nếu Docker Desktop chưa hiện container mới, nhấn nút refresh trong Docker Desktop.
+
+6. Mở giao diện web:
+
+```text
+http://localhost:8080/
 ```
 
 Sau khi các service khởi động:
@@ -31,6 +56,12 @@ Các service giao tiếp qua Docker network `library-network` bằng tên servic
 - `library-api`
 - `reservation-worker`
 
+Để dừng toàn bộ hệ thống:
+
+```bash
+docker compose down
+```
+
 ## Chạy API trực tiếp trong môi trường phát triển
 
 ```bash
@@ -39,12 +70,6 @@ dotnet run --project src/Library.API/Library.API.csproj --launch-profile http
 
 API sẽ chạy tại http://localhost:5159. PostgreSQL và RabbitMQ vẫn cần được khởi động,
 ví dụ bằng `docker compose up postgres-db rabbitmq`.
-
-Để dừng hệ thống:
-
-```bash
-docker compose down
-```
 
 ## Cập nhật trạng thái đặt mượn
 
@@ -69,7 +94,7 @@ Pending -> Rejected
 
 Khi chuyển sang `Reserved`, API giảm số bản khả dụng. Khi chuyển sang `Returned`, API tăng lại số bản khả dụng.
 
-## API chức năng 1-6
+## API chức năng 1-7
 
 | Method | Endpoint | Chức năng |
 |---|---|---|
@@ -80,6 +105,10 @@ Khi chuyển sang `Reserved`, API giảm số bản khả dụng. Khi chuyển s
 | GET | `/reservations/{id}` | Tra cứu trạng thái yêu cầu |
 | GET | `/users/{userId}/reservations` | Danh sách yêu cầu của người dùng |
 | PATCH | `/reservations/{id}/status` | Cập nhật trạng thái |
+
+Giao diện web có phần **Tra cứu trạng thái yêu cầu đặt mượn** để gọi
+`GET /reservations/{id}` và hiển thị trạng thái, sách, ghi chú, thời gian tạo
+và thời gian cập nhật của yêu cầu.
 
 Request tạo yêu cầu:
 

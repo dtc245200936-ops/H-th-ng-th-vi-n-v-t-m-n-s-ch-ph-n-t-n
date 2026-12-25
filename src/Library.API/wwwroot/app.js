@@ -1,6 +1,7 @@
 const booksElement = document.querySelector("#books");
 const availableOnly = document.querySelector("#availableOnly");
 const reservationResult = document.querySelector("#reservationResult");
+const reservationLookupResult = document.querySelector("#reservationLookupResult");
 const statusResult = document.querySelector("#statusResult");
 
 async function api(path, options = {}) {
@@ -110,6 +111,32 @@ document.querySelector("#reservationForm").addEventListener("submit", async even
     showToast("Đã tạo yêu cầu đặt mượn");
   } catch (error) {
     reservationResult.textContent = error.message;
+  }
+});
+
+document.querySelector("#reservationLookupForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  reservationLookupResult.textContent = "Dang tra cuu...";
+
+  try {
+    const id = document.querySelector("#lookupReservationId").value.trim();
+    const result = await api(`/reservations/${encodeURIComponent(id)}`);
+    const updatedAt = result.updatedAt
+      ? new Date(result.updatedAt).toLocaleString("vi-VN")
+      : "Chua cap nhat";
+
+    reservationLookupResult.innerHTML = `
+      <strong>Yeu cau ${escapeHtml(result.id)}</strong><br>
+      Sach: ${escapeHtml(result.bookTitle)}<br>
+      Trang thai: ${escapeHtml(result.status)}<br>
+      Ghi chu: ${escapeHtml(result.note ?? "Khong co")}<br>
+      Tao luc: ${new Date(result.createdAt).toLocaleString("vi-VN")}<br>
+      Cap nhat luc: ${escapeHtml(updatedAt)}
+    `;
+    document.querySelector("#reservationId").value = result.id;
+    showToast(`Trang thai: ${result.status}`);
+  } catch (error) {
+    reservationLookupResult.textContent = error.message;
   }
 });
 
