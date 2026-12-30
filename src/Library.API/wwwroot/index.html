@@ -16,11 +16,10 @@
     <div class="health" id="health">Đang kiểm tra API...</div>
   </header>
 
-  <main>
-    <section class="panel">
+  <main class="dashboard">
+    <section class="dashboard-section">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">Chức năng 1 & 2</p>
           <h2>Danh sách sách</h2>
         </div>
         <div class="actions">
@@ -36,8 +35,7 @@
       </div>
     </section>
 
-    <section class="panel">
-      <p class="eyebrow">Chức năng 7</p>
+    <section class="dashboard-section">
       <h2>Tra cứu trạng thái yêu cầu đặt mượn</h2>
       <form id="reservationLookupForm" class="form">
         <label>
@@ -49,9 +47,8 @@
       <div id="reservationLookupResult" class="result"></div>
     </section>
 
-    <section class="two-column">
-      <article class="panel">
-        <p class="eyebrow">Chức năng 3</p>
+    <section class="two-column dashboard-section">
+      <article class="dashboard-subsection">
         <h2>Tạo yêu cầu đặt mượn</h2>
         <form id="reservationForm" class="form">
           <label>
@@ -67,8 +64,7 @@
         <div id="reservationResult" class="result"></div>
       </article>
 
-      <article class="panel">
-        <p class="eyebrow">Chức năng 6</p>
+      <article class="dashboard-subsection">
         <h2>Cập nhật trạng thái</h2>
         <form id="statusForm" class="form">
           <label>
@@ -88,6 +84,22 @@
         </form>
         <div id="statusResult" class="result"></div>
       </article>
+    </section>
+
+    <section class="dashboard-section">
+      <h2>Sách đang đặt hoặc đang mượn của người dùng</h2>
+      <form id="userReservationsForm" class="form">
+        <label>
+          User ID
+          <input id="userReservationsUserId" required value="11111111-1111-1111-1111-111111111111">
+        </label>
+        <label class="check">
+          <input type="checkbox" id="activeReservationsOnly" checked>
+          Chỉ hiện Reserved hoặc Borrowed
+        </label>
+        <button class="button" type="submit">Tra cứu danh sách</button>
+      </form>
+      <div id="userReservationsResult" class="result"></div>
     </section>
   </main>
 

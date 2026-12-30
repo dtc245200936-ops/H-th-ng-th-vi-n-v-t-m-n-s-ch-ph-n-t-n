@@ -3,6 +3,7 @@ const availableOnly = document.querySelector("#availableOnly");
 const reservationResult = document.querySelector("#reservationResult");
 const reservationLookupResult = document.querySelector("#reservationLookupResult");
 const statusResult = document.querySelector("#statusResult");
+const userReservationsResult = document.querySelector("#userReservationsResult");
 
 async function api(path, options = {}) {
   const response = await fetch(path, options);
@@ -52,6 +53,7 @@ async function loadBooks() {
         <h3>${escapeHtml(book.title)}</h3>
         <p>Tác giả: ${escapeHtml(book.author)}</p>
         <p>ISBN: ${escapeHtml(book.isbn)}</p>
+        <p class="book-id">Book ID: <code>${escapeHtml(book.id)}</code></p>
         <p class="${book.availableCopies > 0 ? "availability" : "availability unavailable"}">
           ${book.availableCopies}/${book.totalCopies} bản khả dụng
         </p>
@@ -76,7 +78,9 @@ async function showBookDetails(bookId) {
       api(`/books/${bookId}/availability`)
     ]);
 
-    showToast(`${book.title}: ${availability.availableCopies}/${availability.totalCopies} bản khả dụng`);
+    showToast(
+      `${book.title} | Book ID: ${bookId} | ${availability.availableCopies}/${availability.totalCopies} bản khả dụng`
+    );
     document.querySelector("#bookId").value = bookId;
   } catch (error) {
     showToast(error.message);
@@ -157,6 +161,37 @@ document.querySelector("#statusForm").addEventListener("submit", async event => 
     showToast(`Đã cập nhật: ${result.status}`);
   } catch (error) {
     statusResult.textContent = error.message;
+  }
+});
+
+document.querySelector("#userReservationsForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  userReservationsResult.textContent = "Đang tra cứu...";
+
+  try {
+    const userId = document.querySelector("#userReservationsUserId").value.trim();
+    const activeOnly = document.querySelector("#activeReservationsOnly").checked;
+    const reservations = await api(
+      `/users/${encodeURIComponent(userId)}/reservations?activeOnly=${activeOnly}`
+    );
+
+    if (reservations.length === 0) {
+      userReservationsResult.textContent = "Người dùng chưa có yêu cầu phù hợp.";
+      return;
+    }
+
+    userReservationsResult.innerHTML = reservations.map(reservation => `
+      <div class="reservation-item">
+        <strong>${escapeHtml(reservation.bookTitle)}</strong><br>
+        Trạng thái: ${escapeHtml(reservation.status)} ·
+        Reservation ID: ${escapeHtml(reservation.id)}<br>
+        Cập nhật: ${reservation.updatedAt
+          ? new Date(reservation.updatedAt).toLocaleString("vi-VN")
+          : "Chưa cập nhật"}
+      </div>
+    `).join("");
+  } catch (error) {
+    userReservationsResult.textContent = error.message;
   }
 });
 

@@ -189,16 +189,28 @@ app.MapGet("/reservations/{id:guid}", async (Guid id, LibraryDbContext db) =>
     return Results.Ok(ToReservationResponse(reservation, reservation.Book.Title));
 });
 
-app.MapGet("/users/{userId:guid}/reservations", async (Guid userId, LibraryDbContext db) =>
+app.MapGet("/users/{userId:guid}/reservations", async (
+    Guid userId,
+    bool? activeOnly,
+    LibraryDbContext db) =>
 {
     var userExists = await db.Users.AnyAsync(u => u.Id == userId);
     if (!userExists)
         return Results.NotFound(new { message = "Nguoi dung khong ton tai" });
 
-    var reservations = await db.Reservations
+    IQueryable<Reservation> query = db.Reservations
         .AsNoTracking()
         .Where(r => r.UserId == userId)
-        .Include(r => r.Book)
+        .Include(r => r.Book);
+
+    if (activeOnly == true)
+    {
+        query = query.Where(r =>
+            r.Status == ReservationStatus.Reserved ||
+            r.Status == ReservationStatus.Borrowed);
+    }
+
+    var reservations = await query
         .OrderByDescending(r => r.CreatedAt)
         .ToListAsync();
 
